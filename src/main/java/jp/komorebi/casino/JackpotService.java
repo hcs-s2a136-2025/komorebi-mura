@@ -36,6 +36,15 @@ public class JackpotService implements WelcomeContributor {
         try { return new java.math.BigInteger(n.asText()); } catch (NumberFormatException e) { return java.math.BigInteger.valueOf(START); }
     }
 
+    /** 2^53 をこえる積み立て（賭け金がとても大きいとき）。画面は数字の文字列 "as" で送る（v0.89.1。前は MAX_ADD で止めていて、3%に足りなかった） */
+    public synchronized java.math.BigInteger add(java.math.BigInteger n) {
+        if (n == null || n.signum() <= 0) return pot();
+        java.math.BigInteger v = pot().add(n.min(LIMIT));
+        if (v.compareTo(LIMIT) > 0) v = LIMIT;
+        world.putSystem("_jackpot", TextNode.valueOf(v.toString()));
+        return v;
+    }
+
     public synchronized java.math.BigInteger add(long n) {
         java.math.BigInteger v = pot().add(java.math.BigInteger.valueOf(Math.max(0, Math.min(n, MAX_ADD))));
         if (v.compareTo(LIMIT) > 0) v = LIMIT;

@@ -3755,7 +3755,7 @@ function periodic() {
 }
 function repHud() {
   const l = repLv(); const next = REP_T[l] ?? null;
-  const txt = `評判 Lv${l}${next ? `（${world.rep}/${next}）` : "（最大）"}${world.medals ? `　メダル ${world.medals}` : ""}`;
+  const txt = `評判 Lv${l}${next ? `（${world.rep}/${next}）` : "（最大）"}${world.medals ? `　メダル ${world.medals >= 1e8 && typeof F149 !== "undefined" && F149.jp ? F149.jp(world.medals) : world.medals.toLocaleString("ja-JP")}` : ""}`;
   const el = $("rep"); if (el.textContent !== txt) el.textContent = txt;
 }
 F7.update = dt => {
@@ -4000,7 +4000,7 @@ F7.ready = true;
 
 // =================== v8: online (presence, stamps) & feedback to the admin ===================
 var F8 = { online: false, connected: false, count: 0 };
-const CLIENT_VERSION = "0.89.0";
+const CLIENT_VERSION = "0.89.1";
 const ON_KEY = "komorebi-online";
 let onl = WATCH88 ? { token: WATCH88, id: -1, name: "管理人（見学）", watch: true } : (store.get(ON_KEY) || {});
 const remotes = new Map();
@@ -5557,7 +5557,7 @@ layerSet = function (L, k, v) { _layerSet14(L, k, v); if (L === "meta" && typeof
 
 // ---------- スロットのジャックポットを全員で1つに ----------
 // 送れたら true。そのときは画面で先に足さず、サーバーの額（jp のお知らせ）だけを出す（v0.82.1。先に足すと、人ごとに数字がずれていた）
-K.jpAdd = n => { if (F8.connected && ws8 && ws8.readyState === 1) { send8({ type: "jp", add: n }); return true; } return false; };
+K.jpAdd = n => { if (F8.connected && ws8 && ws8.readyState === 1) { const m = { type: "jp", add: Math.min(n, Number.MAX_SAFE_INTEGER) }; if (n > Number.MAX_SAFE_INTEGER && Number.isFinite(n)) { try { m.as = BigInt(Math.round(n)).toString(); } catch (e) { } } send8(m); return true; } return false; };
 K.jpWon = amount => { if (F8.connected) send8({ type: "jpWin", amount }); };
 
 // ---------- お小遣い（向かい合ってⒶ） ----------
@@ -10947,7 +10947,7 @@ function farmSnap44() {
 setInterval(() => {
   if (!F8.connected) { farmLast44 = ""; return; }
   const s = farmSnap44(), now = Date.now();
-  const j = JSON.stringify({ c: s.crops, a: (s.animals || []).map(a => [a[0], a[1]]), p: s.pets, g: s.gh });
+  const j = JSON.stringify({ c: s.crops, a: (s.animals || []).map(a => [a[0], a[1]]), p: s.pets, g: s.gh, s: s.sl });
   const quick = farmLast44 === "";
   if ((j !== farmLast44 && now - farmAt44 > (quick ? 2500 : 10000)) || now - farmAt44 > 60000) { farmLast44 = j; farmAt44 = now; send8({ type: "farm", ...s }); }
 }, 1000);
@@ -27915,6 +27915,18 @@ const stCache139 = new Map();
 // 銅像の絵は 48×60（キャラの32の絵を (8,16) に置く。上げたうで・剣・道具・すわった足がはみ出す分）。描くときは 24×30
 const ST_W139 = 48, ST_H139 = 60, ST_OX139 = 8, ST_OY139 = 16;
 const RAMP139 = [[58, 38, 20], [110, 74, 36], [164, 116, 56], [214, 168, 92], [240, 214, 150]];
+// 銅像に話しかけたときのお知らせの絵：台座の上に、その人の像（v0.89.1。前は台座だけだった）
+const stIcon139 = new Map();
+function statueIcon139(st) {
+  try {
+    const sig = JSON.stringify(st || {}); let k = stIcon139.get(sig); if (k) return k;
+    const im = statueImg139(st); if (!im) return "d139_statue";
+    const cv = document.createElement("canvas"); cv.width = 24; cv.height = 33; const g = cv.getContext("2d"); g.imageSmoothingEnabled = false;
+    g.drawImage(IMG.d139_statue, 4, 5); g.drawImage(im, 0, 0, 24, 30);
+    k = "st139i_" + stIcon139.size; IMG[k] = cv; ASSETS[k] = cv.toDataURL(); stIcon139.set(sig, k);
+    return k;
+  } catch (e) { return "d139_statue"; }
+}
 function statueImg139(st) {
   const sig = JSON.stringify(st || {}); let cv = stCache139.get(sig); if (cv) return cv;
   const p = (st && st.p) | 0, dir = ["down", "left", "right", "down"][p] || "down", frame = p === 3 ? 1 : 0;
@@ -27993,7 +28005,7 @@ function statueImg139(st) {
   act = function () {
     if (!modalOpen && !placing && !fish && !busy && !player.moving && map === village) {
       const [tx, ty] = front(), d = (world.decor || {})[tx + "," + ty];
-      if (d && d.id === "statue139" && !myDecor27(d)) { toast("d139_statue", `${d.n || "だれか"}さんの銅像${d.st && d.st.w ? `「${d.st.w}」` : ""}`); return; }
+      if (d && d.id === "statue139" && !myDecor27(d)) { toast(statueIcon139(d.st), `${d.n || "だれか"}さんの銅像${d.st && d.st.w ? `「${d.st.w}」` : ""}`); return; }
     }
     return _act.apply(this, arguments);
   };
@@ -31376,6 +31388,76 @@ CHANGES19.unshift({ v: "0.89.0", date: "2026/11/27", title: "宇宙開発・大�
 ] });
 F149.ready = true;
 
+// =================== v150: ほかの人の露店が見える ===================
+// 露店（v6・world.stalls）は自分のセーブにしかなかったので、ほかの人の画面に出なかった（v0.89.1）。
+// 畑のようす（farmSnap44）に sl: [[x, y, [[品物のID, 数, 値段], ...]], ...]（4つ・品物6つまで）をのせて送り、
+// 届いた人の画面では、村にその人の露店と並んだ品を描く。向いてⒶで品物と値段を見られる（買うのは村の人＝NPC のまま）。
+// ほかの人の露店は通りぬけられる（入口の前をふさがないように、ぶつかりは足さない）
+var F150 = { by: new Map() };
+{
+  const _fs = farmSnap44;
+  farmSnap44 = function () {
+    const s = _fs.apply(this, arguments);
+    try { s.sl = (world.stalls || []).slice(0, 4).map(st => [st.x | 0, st.y | 0, (st.goods || []).filter(g => g && g.n > 0).slice(0, 6).map(g => [String(g.id), g.n | 0, Math.max(0, Math.floor(+g.price || 0))])]); } catch (e) { }
+    return s;
+  };
+  const _h = handle8;
+  handle8 = m => {
+    _h(m);
+    try {
+      if (m && m.type === "farm" && m.id && !m.act) F150.by.set(m.id, Array.isArray(m.sl) ? m.sl : []);
+      else if (m && m.type === "welcome") { F150.by.clear(); for (const f of Array.isArray(m.farms) ? m.farms : []) if (f && f.id) F150.by.set(f.id, Array.isArray(f.sl) ? f.sl : []); }
+    } catch (e) { if (window.__komoErr) window.__komoErr(e, "v150 net"); }
+  };
+}
+// いまの村のほかの人の露店（自分の分はのぞく）
+function otherStalls150() {
+  const me = F8.connected ? F8.myId() : null, out = [];
+  for (const [pid, L] of F150.by) {
+    if (pid === me || !Array.isArray(L)) continue;
+    const name = (farms44.get(pid) || {}).name || "だれか";
+    for (const s of L) if (Array.isArray(s) && Number.isFinite(+s[0]) && Number.isFinite(+s[1])) out.push({ x: s[0] | 0, y: s[1] | 0, goods: (Array.isArray(s[2]) ? s[2] : []).filter(g => Array.isArray(g) && ITEMS[g[0]]), pid, name });
+  }
+  return out;
+}
+F150.list = otherStalls150;
+{
+  const _atl = F7.addToList;
+  F7.addToList = (list, now) => {
+    _atl(list, now);
+    if (map !== village || !F8.connected) return;
+    for (const s of otherStalls150()) list.push({ s: (s.y + 1) * TS, d: () => {
+      ctx.drawImage(IMG.stall, s.x * TS, s.y * TS - 16);
+      s.goods.slice(0, 3).forEach((g, i) => { const im = IMG[ITEMS[g[0]].icon]; if (im) ctx.drawImage(im, 0, 0, 16, 16, s.x * TS + 4 + i * 8, s.y * TS + 1, 8, 8); });
+    } });
+  };
+  const _a = act;
+  act = function () {
+    if (map === village && F8.connected && !modalOpen && !busy) {
+      const [tx, ty] = front();
+      const own = (world.stalls || []).some(s => s.y === ty && (s.x === tx || s.x + 1 === tx));
+      const s = !own && otherStalls150().find(s => s.y === ty && (s.x === tx || s.x + 1 === tx));
+      if (s) { openOther150(s); return; }
+    }
+    return _a.apply(this, arguments);
+  };
+}
+function openOther150(s) {
+  openModal(`${s.name}さんの露店`, "shop", body => {
+    body.innerHTML = `<p class="mtext">${esc(s.name)}さんが並べている品物。8:00〜20:00に、村の人が買っていくよ。</p>
+      <div class="list">${s.goods.length ? s.goods.map(g => itemLi(g[0], `${(g[1] | 0).toLocaleString("ja-JP")}個・1個 ${fmt(+g[2] || 0)}`, "")).join("") : `<p class="mtext">いまは何も並んでいない。</p>`}</div>
+      <div class="row2"><button class="btn light" type="button" id="os150c">とじる</button></div>`;
+    body.querySelector("#os150c").onclick = () => closeModal();
+  });
+}
+CHANGES19.unshift({ v: "0.89.1", date: "2026/12/04", title: "露店と銅像", items: [
+  "ほかの人が出している露店と、並んでいる品物が見えるようになった（向いてⒶで品物と値段）",
+  "人の銅像に話しかけたときのお知らせに、その人の像が出るようになった",
+  "とても大きい額を賭けたとき、スロットのジャックポットに3%がきちんと入るようにした",
+  "左上のメダルの数も、1億枚からは「京」などで短く出す",
+] });
+F150.ready = true;
+
 // =================== v45: カラオケの音ゲー・ラウンジの会話と贈り物 ===================
 var F45 = {};
 // ---------- カラオケ うたかた（音ゲー） ----------
@@ -31836,5 +31918,5 @@ addEventListener("pageshow", () => { setTimeout(boot13, 300); resize(); });
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { setTimeout(boot13, 300); resize(); } });
 Object.assign(K, { $, fmt, esc, ASSETS, IMG, myName, openModal, closeModal, addMoney, gambleResult, takeLoan, saveWorld, toast });
 Object.defineProperty(K, "world", { get: () => world, configurable: true });
-window.__game = { F149, F148, F147, F146, F145, F144, F143, F142, F141, F140, F139, F138, F137, F136, F135, F134, F133, F132, F131, F130, F129, F128, F127, F126, F125, F124, F123, F122, F121, F120, F119, F118, F117, F116, F115, F114, F113, F112, F111, F110, F109, F108, F107, F106, F105, F104, F103, F102, F101, F100, F99, F98, F97, F96, F95, F94, syncAnimals: () => syncAnimals(), makeInterior: k => makeInterior(k), makePort: () => makePort(), F72tile: e => tileAt72(e), F93, F92, F91, F90, F89, F88, F87, F86, F85, F84, F82, F81, F80, F79, F78, F77, F76, F75, F74, F73, F72, F71, F69, F68, F67, F66, F65, F63, F62, F61, F60, F59, F58, F57, F56, F55, F54, F53, F51, F50, F49, F46, F45, F44, F43, F42, F41, F40, F39, ITEMS, addItem: (i, n) => addItem(i, n, true), fishHint: f => fishHint(f), FISH6, F38, F37, F36, F35, F34, get petEnts() { return petEnts; }, F33, F32, F31, get animalEnts() { return animalEnts; }, F30, F29, F28, EV28, F27, openShop: t => openShop(t), F26, get cfg26() { return cfg; }, F25, openLender: k => openLender(k), F17, get roomKey() { return roomKey; }, loadSave: (o, l) => loadSave(o, l), F14, F13, get town() { return town13; }, F12, F11, get village2() { return village; }, F8, get remotes() { return remotes; }, F7, friends, get interior() { return interior; }, get cfg() { return cfg; }, pickFish, get fish() { return fish; }, todayEvent, get stalls() { return world.stalls; }, enterLabor: () => enterLabor(), get labor() { return labor; }, F6, enterCave: n => enterCave(n), get dg() { return dg; }, openBoard, openBus, get port() { return port; }, get world() { return world; }, player, act, enter, village, room, labor, collector, newDay, openCollector, get map() { return map; }, placeAt, enterRoom, get room() { return room; }, setDecor };
+window.__game = { F150, F149, F148, F147, F146, F145, F144, F143, F142, F141, F140, F139, F138, F137, F136, F135, F134, F133, F132, F131, F130, F129, F128, F127, F126, F125, F124, F123, F122, F121, F120, F119, F118, F117, F116, F115, F114, F113, F112, F111, F110, F109, F108, F107, F106, F105, F104, F103, F102, F101, F100, F99, F98, F97, F96, F95, F94, syncAnimals: () => syncAnimals(), makeInterior: k => makeInterior(k), makePort: () => makePort(), F72tile: e => tileAt72(e), F93, F92, F91, F90, F89, F88, F87, F86, F85, F84, F82, F81, F80, F79, F78, F77, F76, F75, F74, F73, F72, F71, F69, F68, F67, F66, F65, F63, F62, F61, F60, F59, F58, F57, F56, F55, F54, F53, F51, F50, F49, F46, F45, F44, F43, F42, F41, F40, F39, ITEMS, addItem: (i, n) => addItem(i, n, true), fishHint: f => fishHint(f), FISH6, F38, F37, F36, F35, F34, get petEnts() { return petEnts; }, F33, F32, F31, get animalEnts() { return animalEnts; }, F30, F29, F28, EV28, F27, openShop: t => openShop(t), F26, get cfg26() { return cfg; }, F25, openLender: k => openLender(k), F17, get roomKey() { return roomKey; }, loadSave: (o, l) => loadSave(o, l), F14, F13, get town() { return town13; }, F12, F11, get village2() { return village; }, F8, get remotes() { return remotes; }, F7, friends, get interior() { return interior; }, get cfg() { return cfg; }, pickFish, get fish() { return fish; }, todayEvent, get stalls() { return world.stalls; }, enterLabor: () => enterLabor(), get labor() { return labor; }, F6, enterCave: n => enterCave(n), get dg() { return dg; }, openBoard, openBus, get port() { return port; }, get world() { return world; }, player, act, enter, village, room, labor, collector, newDay, openCollector, get map() { return map; }, placeAt, enterRoom, get room() { return room; }, setDecor };
 })();

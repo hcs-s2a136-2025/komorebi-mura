@@ -145,6 +145,21 @@ public class FarmService implements WelcomeContributor {
             ArrayNode who = o.addArray();
             for (JsonNode w : g.path(2)) { long sid = w.asLong(0); if (sid > 0 && sid != playerId && who.size() < 8) who.add(sid); }
         }
+        // 露店（v0.89.1）：[x, y, [[品物のID, 数, 1個の値段], ...]]（4つまで・品物は6つまで）。ほかの人の画面に露店と並んだ品を出す
+        ArrayNode sl = f.putArray("sl");
+        for (JsonNode g : msg.path("sl")) {
+            if (sl.size() >= 4) break;
+            int x = g.path(0).asInt(-1), y = g.path(1).asInt(-1);
+            if (x < 0 || y < 0 || x > 200 || y > 200) continue;
+            ArrayNode o = sl.addArray(); o.add(x); o.add(y);
+            ArrayNode goods = o.addArray();
+            for (JsonNode it : g.path(2)) {
+                if (goods.size() >= 6) break;
+                String id = clean(it.path(0).asText(""), 40);
+                if (id.isEmpty()) continue;
+                ArrayNode gi = goods.addArray(); gi.add(id); gi.add(Math.max(0, Math.min(9999, it.path(1).asInt(0)))); gi.add(Math.max(0L, Math.min(9_007_199_254_740_991L, it.path(2).asLong(0))));
+            }
+        }
         // 盗まれた作物：持ち主の画面がまだ知らずに送ってきたら、その作物は外しておく。もう消えていたら（知らせが届いた）、記録も消す
         ObjectNode old = farms.get(playerId);
         ArrayNode pend = old == null ? null : (ArrayNode) (old.get("stolen") instanceof ArrayNode a ? a : null);

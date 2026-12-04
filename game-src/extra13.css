@@ -1374,3 +1374,6 @@ input.pzq { width: 4.6em; min-width: 0; padding: 4px 4px; text-align: center; fo
 .mk146r .cos62c span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mk146r .mk146my { grid-template-columns: repeat(7, 1fr); }
 .mk146my .cos62c { padding: 3px 2px; justify-content: center; gap: 2px; }
+
+/* v0.89.1：お知らせの絵の縦横をくずさない（銅像の絵は縦長） */
+.toast img { object-fit: contain; image-rendering: pixelated; }
